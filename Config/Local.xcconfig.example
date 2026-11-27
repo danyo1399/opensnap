@@ -1,0 +1,11 @@
+// Copy to Config/Local.xcconfig (git-ignored). `make bootstrap` does the copy for you.
+// Everything here is optional: with nothing set, builds are ad-hoc signed and work fine, but macOS
+// asks for Screen Recording permission again after every rebuild. Uncomment and fill in your team
+// to get a stable signature.
+
+// Your Apple team ID: Xcode › Settings › Accounts › (your Apple ID) — a free Personal Team works.
+// OPENSNAP_DEVELOPMENT_TEAM = YOURTEAMID
+// OPENSNAP_CODE_SIGN_IDENTITY = Apple Development
+
+// Optional: use your own bundle identifier prefix.
+// OPENSNAP_BUNDLE_ID_PREFIX = com.example

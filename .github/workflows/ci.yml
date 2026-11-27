@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & test (macOS)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Test OpenSnapKit
+        run: |
+          mkdir -p build/test-results
+          swift test --package-path Packages/OpenSnapKit --parallel --enable-code-coverage \
+            --xunit-output build/test-results/OpenSnapKit.xml
+
+      - name: Coverage report
+        if: success() || failure()
+        continue-on-error: true
+        run: scripts/coverage.sh
+
+      # Uploads are best-effort: a full Actions storage quota shouldn't fail the build.
+      - name: Upload test results
+        if: success() || failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app (Debug)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project OpenSnap.xcodeproj -scheme OpenSnap -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO build | tee build/xcodebuild.log | grep -E "warning:|error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build/xcodebuild.log
+
+      # Exercises the same packaging script as releases (Release config, universal binary, DMG),
+      # ad-hoc signed. Handy for trying a build of any branch: download it from the run's artifacts.
+      - name: Package unsigned DMG
+        id: package
+        run: scripts/release/package.sh "" "${{ github.run_number }}"
+
+      - name: Upload DMG
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSnap-unsigned-${{ github.sha }}
+          path: |
+            ${{ steps.package.outputs.dmg }}
+            ${{ steps.package.outputs.checksum }}
+          retention-days: 7
+
+  core-linux:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test OpenSnapCore
+        run: swift test --package-path Packages/OpenSnapKit

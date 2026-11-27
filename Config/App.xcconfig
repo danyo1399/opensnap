@@ -1,0 +1,12 @@
+// Shared build settings for the OpenSnap app target (referenced from project.yml).
+// Override any OPENSNAP_* value in Config/Local.xcconfig (git-ignored); see Local.xcconfig.example.
+
+OPENSNAP_BUNDLE_ID_PREFIX = io.github.danyo1399
+
+// Without a team the app is ad-hoc signed ("Sign to Run Locally"). That works, but macOS
+// forgets the Screen Recording permission every time the binary changes. Set
+// OPENSNAP_DEVELOPMENT_TEAM in Local.xcconfig to get a stable signature and keep the permission.
+OPENSNAP_DEVELOPMENT_TEAM =
+OPENSNAP_CODE_SIGN_IDENTITY = -
+
+#include? "Local.xcconfig"
