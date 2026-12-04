@@ -7,9 +7,11 @@
 #   BUILD_NUMBER  integer CFBundleVersion (default: 1)
 #
 # Environment:
-#   SIGNING_IDENTITY   codesign identity, e.g. "Developer ID Application: Jane Doe (ABCDE12345)".
-#                      Default "-" (ad-hoc): runs locally, but Gatekeeper blocks it on other Macs.
-#   OUTPUT_DIR         default build/release
+#   SIGNING_IDENTITY      codesign identity, e.g. "Developer ID Application: Jane Doe (ABCDE12345)".
+#                         Default "-" (ad-hoc): runs locally, but Gatekeeper blocks it on other Macs.
+#   REQUIRE_NOTARIZATION  default "false"; when "true" or "1", fail if SIGNING_IDENTITY is ad-hoc/unset
+#                         or no notarization credentials are configured.
+#   OUTPUT_DIR            default build/release
 #   Notarization (optional, needs a Developer ID identity) — one of:
 #     NOTARY_KEYCHAIN_PROFILE                              profile from `xcrun notarytool store-credentials`
 #     NOTARY_API_KEY_PATH + NOTARY_API_KEY_ID + NOTARY_API_ISSUER_ID   App Store Connect API key
@@ -30,6 +32,7 @@ SHORT_VERSION="${VERSION%%-*}" # CFBundleShortVersionString must be numeric: 1.2
 [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || die "build number '$BUILD_NUMBER' must be an integer"
 
 SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
+REQUIRE_NOTARIZATION="${REQUIRE_NOTARIZATION:-false}"
 OUT="${OUTPUT_DIR:-$ROOT/build/release}"
 ARCHIVE="$OUT/OpenSnap.xcarchive"
 APP="$OUT/OpenSnap.app"
@@ -46,6 +49,10 @@ elif [[ -n "${NOTARY_APPLE_ID:-}" ]]; then
 fi
 if [[ ${#notary_args[@]} -gt 0 && "$SIGNING_IDENTITY" == "-" ]]; then
   die "notarization credentials are set but SIGNING_IDENTITY is ad-hoc; notarization needs a Developer ID Application identity"
+fi
+if [[ "$REQUIRE_NOTARIZATION" == "true" || "$REQUIRE_NOTARIZATION" == "1" ]]; then
+  [[ "$SIGNING_IDENTITY" != "-" ]] || die "REQUIRE_NOTARIZATION is set but SIGNING_IDENTITY is missing or ad-hoc"
+  [[ ${#notary_args[@]} -gt 0 ]] || die "REQUIRE_NOTARIZATION is set but no notarization credentials are configured"
 fi
 
 command -v xcodegen >/dev/null || die "xcodegen not found (brew install xcodegen)"

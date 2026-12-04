@@ -14,11 +14,12 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    ```
 
 3. The **Release** workflow:
+   - validates that signing and notarization secrets are configured (and fails fast if not),
    - runs the tests,
    - builds a universal (Apple Silicon + Intel) Release build,
-   - signs it (Developer ID when secrets are set, ad-hoc otherwise),
+   - signs it with your Developer ID Application certificate,
    - packages `OpenSnap-0.2.0.dmg` plus a `.sha256` file,
-   - notarizes and staples the DMG when notarization secrets are set,
+   - notarizes and staples the DMG with Apple,
    - publishes a GitHub Release with auto-generated notes. Tags containing `-` become pre-releases.
 
 The version comes from the tag: `v1.2.0-beta.1` gives `CFBundleShortVersionString` 1.2.0 and a file
@@ -31,10 +32,11 @@ uploaded as a workflow artifact, but nothing is published.
 **Every push** also produces an ad-hoc-signed DMG artifact from the CI workflow. You can use it to
 try out a branch.
 
-## Signing & notarization (optional, recommended)
+## Signing & notarization (required for GitHub Releases)
 
-Without these secrets, releases are still published, but they're ad-hoc signed. That has two
-consequences:
+The **Release** workflow requires signing and notarization secrets and fails fast if they are missing
+or incomplete (while CI branch builds and local `make release` still default to ad-hoc unsigned
+builds unless signing options are provided). Without Developer ID signing and Apple notarization:
 
 - Gatekeeper blocks the first launch. The user has to go to System Settings › Privacy & Security ›
   Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/OpenSnap.app`.
