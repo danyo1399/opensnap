@@ -4,7 +4,7 @@ PACKAGE      := Packages/OpenSnapKit
 DERIVED_DATA := build/DerivedData
 APP          := $(DERIVED_DATA)/Build/Products/Debug/OpenSnap.app
 
-.PHONY: help bootstrap generate open build run test test-core coverage release clean
+.PHONY: help bootstrap generate open build run install test test-core coverage release clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -26,6 +26,13 @@ build: generate ## Build the Debug app
 
 run: build ## Build and launch the Debug app
 	open $(APP)
+
+install: build ## Install to /Applications (fixed path keeps TCC permissions stable across rebuilds)
+	@osascript -e 'quit app "OpenSnap"' 2>/dev/null || true
+	@sleep 1
+	@ditto $(APP) /Applications/OpenSnap.app
+	@echo "Installed /Applications/OpenSnap.app"
+	@open /Applications/OpenSnap.app
 
 test: ## Run all OpenSnapKit tests (macOS)
 	swift test --package-path $(PACKAGE)
