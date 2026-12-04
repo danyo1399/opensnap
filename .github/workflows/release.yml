@@ -22,7 +22,7 @@ concurrency:
 jobs:
   release:
     name: Build, sign & publish
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
