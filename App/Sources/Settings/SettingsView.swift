@@ -181,7 +181,7 @@ private struct RecordingSettingsView: View {
 
             Section("GIF") {
                 Picker("GIF frame rate", selection: $preferences.value.recording.gifFramesPerSecond) {
-                    ForEach([10, 15, 20, 25], id: \.self) { Text("\($0) fps").tag($0) }
+                    ForEach(RecordingConfiguration.supportedGIFFrameRates, id: \.self) { Text("\($0) fps").tag($0) }
                 }
                 Picker("Max width", selection: $preferences.value.recording.gifMaxPixelWidth) {
                     ForEach([640, 960, 1280, 1920], id: \.self) { Text("\($0) px").tag($0) }

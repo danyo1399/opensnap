@@ -618,7 +618,7 @@ struct RecordingControlPanel: View {
                 ForEach(KeystrokeFilter.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Picker("GIF Frame Rate", selection: $model.configuration.gifFramesPerSecond) {
-                ForEach([10, 15, 20, 25], id: \.self) { Text("\($0) fps").tag($0) }
+                ForEach(RecordingConfiguration.supportedGIFFrameRates, id: \.self) { Text("\($0) fps").tag($0) }
             }
             Picker("GIF Max Width", selection: $model.configuration.gifMaxPixelWidth) {
                 ForEach([640, 960, 1280, 1920], id: \.self) { Text("\($0) px").tag($0) }

@@ -84,7 +84,8 @@ public enum VideoExporter {
         instruction.layerInstructions = [layer]
         let composition = AVMutableVideoComposition()
         composition.renderSize = CGSize(width: settings.width, height: settings.height)
-        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.rounded()))
+        let roundedFPS = max(1, Int(fps.rounded()))
+        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(roundedFPS))
         composition.instructions = [instruction]
 
         let videoOutput = AVAssetReaderVideoCompositionOutput(
@@ -180,10 +181,11 @@ public enum VideoExporter {
 
     private static func makeVideoInput(settings: VideoExportSettings, framesPerSecond fps: Double) -> AVAssetWriterInput {
         let codec = VideoEncoding.codec(width: settings.width, height: settings.height)
+        let roundedFPS = max(1, Int(fps.rounded()))
         var compression: [String: Any] = [
             AVVideoAverageBitRateKey: settings.videoBitRate(framesPerSecond: fps),
-            AVVideoExpectedSourceFrameRateKey: Int(fps.rounded()),
-            AVVideoMaxKeyFrameIntervalKey: Int(fps.rounded()) * 2,
+            AVVideoExpectedSourceFrameRateKey: roundedFPS,
+            AVVideoMaxKeyFrameIntervalKey: roundedFPS * 2,
         ]
         if codec == .h264 {
             compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel

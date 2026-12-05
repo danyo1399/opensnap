@@ -19,7 +19,8 @@ public struct RecordingConfiguration: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public static let supportedFrameRates = [15, 24, 30, 60]
+    public static let supportedFrameRates = [5, 10, 15, 24, 30, 60]
+    public static let supportedGIFFrameRates = [5, 10, 15, 20, 25]
 }
 
 /// Encoder decisions that depend only on the output size, kept here so they can be unit tested.

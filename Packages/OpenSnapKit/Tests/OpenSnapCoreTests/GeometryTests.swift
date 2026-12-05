@@ -218,10 +218,17 @@ final class ScreenGeometryTests: XCTestCase {
     }
 
     func testVideoEncodingDecisions() {
+        XCTAssertEqual(RecordingConfiguration.supportedFrameRates, [5, 10, 15, 24, 30, 60])
+        XCTAssertEqual(RecordingConfiguration.supportedGIFFrameRates, [5, 10, 15, 20, 25])
         XCTAssertEqual(VideoEncoding.codec(width: 3024, height: 1964), .h264)
         XCTAssertEqual(VideoEncoding.codec(width: 5120, height: 2880), .hevc)
         XCTAssertEqual(VideoEncoding.averageBitRate(width: 10, height: 10, framesPerSecond: 30), 2_000_000)
+        XCTAssertEqual(
+            VideoEncoding.averageBitRate(width: 3024, height: 1964, framesPerSecond: 5),
+            Int(Double(3024 * 1964 * 5) * 0.15)
+        )
         XCTAssertEqual(VideoEncoding.gifFrameCount(duration: 2.5, framesPerSecond: 10), 25)
+        XCTAssertEqual(VideoEncoding.gifFrameCount(duration: 2.5, framesPerSecond: 5), 12)
         XCTAssertEqual(VideoEncoding.gifFrameCount(duration: .nan, framesPerSecond: 10), 1)
     }
 

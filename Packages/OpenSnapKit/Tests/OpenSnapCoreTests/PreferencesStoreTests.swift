@@ -50,6 +50,17 @@ final class PreferencesStoreTests: XCTestCase {
         XCTAssertEqual(prefs.annotation, AnnotationPreferences())
     }
 
+    func testMinimumFrameRateRoundTrip() {
+        let store = PreferencesStore(defaults: defaults)
+        var prefs = Preferences()
+        prefs.recording.framesPerSecond = 5
+        prefs.recording.gifFramesPerSecond = 5
+        store.save(prefs)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.recording.framesPerSecond, 5)
+        XCTAssertEqual(loaded.recording.gifFramesPerSecond, 5)
+    }
+
     func testCorruptDataFallsBackToDefaults() {
         defaults.set(Data("not json".utf8), forKey: PreferencesStore.storageKey)
         XCTAssertEqual(PreferencesStore(defaults: defaults).load(), Preferences())
