@@ -1,4 +1,5 @@
 import AppKit
+import AudioToolbox
 import OpenSnapCore
 import ServiceManagement
 
@@ -16,20 +17,31 @@ public enum LaunchAtLogin {
     }
 }
 
-@MainActor
 public enum SystemSound {
-    private static let screenCaptureSoundURL = URL(
-        fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
-    )
+    private static let captureSoundURLs = [
+        URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"),
+        URL(fileURLWithPath: "/System/Library/Sounds/Tink.aiff"),
+    ]
 
-    // NSSound stops if deallocated mid-playback, so keep a reference.
-    private static var current: NSSound?
+    private static let queue = DispatchQueue(label: "OpenSnap.SystemSound", qos: .userInitiated)
+    private static let captureSoundID: SystemSoundID = resolveSoundID(from: captureSoundURLs)
 
-    /// The same shutter sound macOS uses for its own screenshots.
+    static func resolveSoundID(from urls: [URL]) -> SystemSoundID {
+        for url in urls {
+            var soundID: SystemSoundID = 0
+            if AudioServicesCreateSystemSoundID(url as CFURL, &soundID) == kAudioServicesNoError {
+                return soundID
+            }
+        }
+        return kSystemSoundID_UserPreferredAlert
+    }
+
+    /// The same shutter sound macOS uses for its own screenshots, played out-of-process via
+    /// `systemsoundserverd` on a background queue so an unresponsive audio device cannot stall UI.
     public static func playCapture() {
-        let sound = NSSound(contentsOf: screenCaptureSoundURL, byReference: true) ?? NSSound(named: "Tink")
-        current = sound
-        sound?.play()
+        queue.async {
+            AudioServicesPlaySystemSound(captureSoundID)
+        }
     }
 }
 

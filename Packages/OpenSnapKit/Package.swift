@@ -27,6 +27,7 @@ targets += [
     .target(name: "OpenSnapRecording", dependencies: ["OpenSnapCore"]),
     .target(name: "OpenSnapAnnotation", dependencies: ["OpenSnapCore", "OpenSnapPlatform"]),
     .testTarget(name: "OpenSnapAnnotationTests", dependencies: ["OpenSnapAnnotation", "OpenSnapPlatform"]),
+    .testTarget(name: "OpenSnapPlatformTests", dependencies: ["OpenSnapPlatform"]),
 ]
 #endif
 
