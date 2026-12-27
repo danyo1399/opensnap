@@ -1,10 +1,9 @@
 import Foundation
 
 public enum OutputLocation {
-    /// The user's Desktop — where captures go unless configured otherwise.
+    /// `~/opensnap` — where captures go unless configured otherwise.
     public static var defaultDirectory: URL {
-        FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("opensnap")
     }
 
     /// Returns `directory/baseName.ext`, or `directory/baseName (2).ext` etc. if that already exists.

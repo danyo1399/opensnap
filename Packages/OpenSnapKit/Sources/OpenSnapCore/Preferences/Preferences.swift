@@ -5,7 +5,7 @@ import Foundation
 /// When adding a property, give it a default value — stored preferences from older versions are
 /// merged over the defaults, so new keys simply pick up their default.
 public struct Preferences: Codable, Equatable, Sendable {
-    /// `nil` means `OutputLocation.defaultDirectory` (the Desktop).
+    /// `nil` means `OutputLocation.defaultDirectory` (~/opensnap).
     public var saveDirectory: URL?
     public var imageFormat: ImageFormat = .png
     /// Quality for lossy formats, 0...1.

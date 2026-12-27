@@ -34,6 +34,11 @@ final class FileNameTemplateTests: XCTestCase {
 }
 
 final class OutputLocationTests: XCTestCase {
+    func testDefaultDirectoryIsOpensnapInHome() {
+        let expected = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("opensnap")
+        XCTAssertEqual(OutputLocation.defaultDirectory.standardizedFileURL, expected.standardizedFileURL)
+    }
+
     func testUniqueURLAppendsCounter() {
         let dir = URL(fileURLWithPath: "/captures")
         let taken: Set<String> = ["/captures/shot.png", "/captures/shot (2).png"]
