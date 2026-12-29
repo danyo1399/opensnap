@@ -58,8 +58,12 @@ struct MenuBarContent: View {
             if coordinator.recentCaptures.isEmpty {
                 Text("No captures yet")
             } else {
-                ForEach(coordinator.recentCaptures.prefix(10)) { record in
-                    Button(record.fileURL.lastPathComponent) { coordinator.reveal(record) }
+                ForEach(coordinator.recentCaptures.prefix(AppCoordinator.recentCapturesMenuLimit)) { record in
+                    Button {
+                        coordinator.openRecentCapture(record)
+                    } label: {
+                        recentCaptureLabel(for: record)
+                    }
                 }
                 Divider()
                 Button("Clear History") { coordinator.clearHistory() }
@@ -81,6 +85,19 @@ struct MenuBarContent: View {
             .keyboardShortcut("q")
     }
 
+    @ViewBuilder
+    private func recentCaptureLabel(for record: CaptureRecord) -> some View {
+        if let thumbnail = coordinator.recentCaptureThumbnails[record.id] {
+            Label {
+                Text(record.fileURL.lastPathComponent)
+            } icon: {
+                Image(nsImage: thumbnail)
+            }
+        } else {
+            Label(record.fileURL.lastPathComponent, systemImage: record.kind.menuSymbolName)
+        }
+    }
+
     private func openVideoFile() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
@@ -98,6 +115,16 @@ struct MenuBarContent: View {
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
             coordinator.openAnnotator(fileURL: url)
+        }
+    }
+}
+
+private extension CaptureKind {
+    var menuSymbolName: String {
+        switch self {
+        case .screenshot: "photo"
+        case .video: "film"
+        case .gif: "photo.stack"
         }
     }
 }

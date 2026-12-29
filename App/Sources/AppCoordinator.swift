@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import Observation
 import OpenSnapAnnotation
 import OpenSnapCapture
@@ -12,8 +11,12 @@ import OpenSnapRecording
 @MainActor
 @Observable
 final class AppCoordinator {
+    static let recentCapturesMenuLimit = 10
+    private static let menuThumbnailPointSize = NSSize(width: 24, height: 18)
+
     let preferences: PreferencesModel
     private(set) var recentCaptures: [CaptureRecord] = []
+    private(set) var recentCaptureThumbnails: [UUID: NSImage] = [:]
     private(set) var isRecording = false
     private(set) var isRecordingPaused = false
     private(set) var isBusy = false
@@ -23,9 +26,12 @@ final class AppCoordinator {
     private let screenshots = ScreenshotService()
     private let quickAccess: QuickAccessController
     private let pins = PinnedImageController()
+    private let thumbnailCache = CaptureThumbnailCache(pixelSize: CGSize(width: 48, height: 36))
     @ObservationIgnored private var selfTimer: SelfTimerCountdown?
     @ObservationIgnored private var activeRecording: ActiveRecording?
     @ObservationIgnored private var lastAreaSelection: ScreenSelection?
+    @ObservationIgnored private var recentCaptureLoadTask: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var editors: [AnnotationEditorWindowController] = [] {
         didSet { updateDockIcon() }
     }
@@ -41,6 +47,7 @@ final class AppCoordinator {
         history.pruneMissingFiles()
         recentCaptures = history.records
         pins.onCountChanged = { [weak self] count in self?.pinnedImageCount = count }
+        refreshRecentCaptureThumbnails()
     }
 
     func start() {
@@ -433,10 +440,13 @@ final class AppCoordinator {
     }
 
     private func showQuickAccessForRecording(_ fileURL: URL, kind: CaptureKind) async {
-        let thumbnail: CGImage? = kind == .gif
-            ? Self.firstImage(in: fileURL)
-            : try? await VideoThumbnail.image(for: fileURL)
-        showQuickAccess(QuickAccessItem(kind: kind, thumbnail: thumbnail, scale: 1, fileURL: fileURL))
+        let preview = try? await CaptureMediaLoader.loadPreview(for: fileURL, kind: kind)
+        showQuickAccess(QuickAccessItem(
+            kind: kind,
+            thumbnail: preview?.image,
+            scale: preview?.scale ?? 1,
+            fileURL: fileURL
+        ))
     }
 
     /// Opens a video in the editor (trim, resize, re-encode). Saving overwrites the file.
@@ -449,7 +459,9 @@ final class AppCoordinator {
         let controller = VideoEditorWindowController(
             videoURL: fileURL,
             onSaved: { [weak self] url in
-                guard let self, preferences.value.afterCapture.showsQuickAccess else { return }
+                guard let self else { return }
+                refreshRecentCaptureThumbnails()
+                guard preferences.value.afterCapture.showsQuickAccess else { return }
                 Task { await self.showQuickAccessForRecording(url, kind: .video) }
             },
             onClose: { [weak self] controller in
@@ -470,6 +482,8 @@ final class AppCoordinator {
     // MARK: - Quick Access & editor
 
     private func showQuickAccess(_ item: QuickAccessItem) {
+        recentCaptureLoadTask?.cancel()
+        recentCaptureLoadTask = nil
         quickAccess.show(
             item,
             autoCloseAfter: preferences.value.quickAccess.autoCloseAfter,
@@ -544,18 +558,13 @@ final class AppCoordinator {
         controller.present()
     }
 
-    /// Opens an existing image file (e.g. from history) in the editor.
+    /// Opens an existing image file in the annotation editor.
     func openAnnotator(fileURL: URL) {
-        guard
-            let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else {
+        guard let preview = try? CaptureMediaLoader.loadImage(at: fileURL) else {
             NSSound.beep()
             return
         }
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let dpi = properties?[kCGImagePropertyDPIWidth] as? Double ?? 72
-        openAnnotator(image: image, scale: max(1, CGFloat(dpi / 72)), fileURL: fileURL)
+        openAnnotator(image: preview.image, scale: preview.scale, fileURL: fileURL)
     }
 
     /// Editor windows get a Dock icon and a ⌘-Tab entry so they are easy to get back to.
@@ -570,11 +579,6 @@ final class AppCoordinator {
                 DockIcon.setVisible(false)
             }
         }
-    }
-
-    private static func firstImage(in fileURL: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     // MARK: - Clipboard
@@ -612,19 +616,95 @@ final class AppCoordinator {
 
     // MARK: - History
 
-    func reveal(_ record: CaptureRecord) {
-        Finder.reveal([record.fileURL])
+    /// Loads a saved capture from history asynchronously and presents it in the Quick Access overlay.
+    func openRecentCapture(_ record: CaptureRecord) {
+        recentCaptureLoadTask?.cancel()
+        recentCaptureLoadTask = Task { [weak self] in
+            do {
+                let preview = try await CaptureMediaLoader.loadPreview(for: record.fileURL, kind: record.kind)
+                guard !Task.isCancelled, let self else { return }
+                recentCaptureLoadTask = nil
+                showQuickAccess(QuickAccessItem(
+                    kind: record.kind,
+                    thumbnail: preview.image,
+                    scale: preview.scale,
+                    fileURL: record.fileURL
+                ))
+            } catch is CancellationError {
+                return
+            } catch let error as CaptureMediaError {
+                guard !Task.isCancelled, let self else { return }
+                recentCaptureLoadTask = nil
+                if case .fileMissing = error {
+                    removeHistoryRecord(record)
+                }
+                present(error)
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                recentCaptureLoadTask = nil
+                present(error)
+            }
+        }
     }
 
     func clearHistory() {
+        recentCaptureLoadTask?.cancel()
+        recentCaptureLoadTask = nil
+        thumbnailRefreshTask?.cancel()
+        thumbnailRefreshTask = nil
         history.clear()
         recentCaptures = history.records
+        recentCaptureThumbnails.removeAll()
+        Task { await thumbnailCache.clear() }
     }
 
     private func record(_ kind: CaptureKind, _ url: URL) {
         history.limit = preferences.value.historyLimit
         history.add(CaptureRecord(kind: kind, fileURL: url))
         recentCaptures = history.records
+        refreshRecentCaptureThumbnails()
+    }
+
+    private func removeHistoryRecord(_ record: CaptureRecord) {
+        history.remove(id: record.id)
+        recentCaptures = history.records
+        recentCaptureThumbnails.removeValue(forKey: record.id)
+        let url = record.fileURL
+        Task { await thumbnailCache.invalidate(fileURL: url) }
+        refreshRecentCaptureThumbnails()
+    }
+
+    private func refreshRecentCaptureThumbnails() {
+        thumbnailRefreshTask?.cancel()
+        let visibleRecords = Array(recentCaptures.prefix(Self.recentCapturesMenuLimit))
+        let visibleIDs = Set(visibleRecords.map(\.id))
+        recentCaptureThumbnails = recentCaptureThumbnails.filter { visibleIDs.contains($0.key) }
+        guard !visibleRecords.isEmpty else { return }
+
+        thumbnailRefreshTask = Task { [weak self, thumbnailCache] in
+            await withTaskGroup(of: (UUID, CGImage?).self) { group in
+                for record in visibleRecords {
+                    group.addTask {
+                        guard !Task.isCancelled else { return (record.id, nil) }
+                        let cgImage = await thumbnailCache.thumbnail(for: record.fileURL, kind: record.kind)
+                        return (record.id, cgImage)
+                    }
+                }
+                for await (id, cgImage) in group {
+                    guard !Task.isCancelled, let self else {
+                        group.cancelAll()
+                        return
+                    }
+                    if let cgImage {
+                        let image = NSImage(cgImage: cgImage, size: Self.menuThumbnailPointSize)
+                        image.isTemplate = false
+                        self.recentCaptureThumbnails[id] = image
+                    } else {
+                        self.recentCaptureThumbnails.removeValue(forKey: id)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Helpers
